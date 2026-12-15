@@ -29,7 +29,8 @@ sudo apt-get install -y mono-devel binutils-mingw-w64-x86-64 zip
 - O `mcs` não aceita `/win32manifest`, por isso o build gera um `.res` com `windres --preprocessor=cpp -O res`
   contendo ícone + manifesto + VERSIONINFO e passa via `-win32res`. Versão: `VERSAO` no build.sh e
   `AssemblyVersion` no Instalador.cs (manter iguais; `DisplayVersion` no registro também está fixo em "1.0").
-- O .ps1 não é compilado: só vai dentro do payload. Validar sintaxe exige PowerShell no Windows (ou `pwsh` aqui, se instalado).
+- O .ps1 não é compilado: só vai dentro do payload. Validar sintaxe com `pwsh` (tarball do GitHub do PowerShell):
+  `pwsh -NoProfile -Command '$e=$null;$t=$null;[void][System.Management.Automation.Language.Parser]::ParseFile("app/PalcoPlay.ps1",[ref]$t,[ref]$e);$e'`
 
 Windows (como foi feito originalmente): montar `pacote\` (app + `bin\`), compactar como `payload.zip` e:
 ```powershell
@@ -79,10 +80,10 @@ Teste sem mexer no PC: `Instalar-PalcoPlay.exe /S /D=C:\Teste\PalcoPlay /SOMENTE
 - **Config**: `config.json` (Telao, Volume, Auto, Qualidade).
 
 ## Pendências / problemas conhecidos
-1. **Atualização do yt-dlp nos PCs instalados**: o botão "Atualizar YouTube" roda `winget upgrade yt-dlp`,
-   mas o app usa `bin\yt-dlp.exe` primeiro, que o winget não atualiza. Solução sugerida: rodar
-   `bin\yt-dlp.exe -U` (e/ou atualizar sozinho a cada ~3 dias). Já foi tentado antes e não chegou a entrar.
-   Sem isso, o YouTube vai parar de funcionar com o tempo e será preciso gerar instalador novo.
+1. **Atualização automática do yt-dlp**: o botão "Atualizar YouTube" já atualiza o `bin\yt-dlp.exe`
+   (`yt-dlp -U --update-to stable`; no PC original, com yt-dlp do winget, tenta winget e depois `-U`) e registra
+   no log (`ATUALIZAR:`). Ainda falta atualizar sozinho (ex.: a cada ~3 dias ao abrir). Sem clicar no botão,
+   o YouTube para de funcionar com o tempo.
 2. Instalador e desinstalador ainda não testados em outro computador real.
 3. Aero Peek no telão não pôde ser testado por comando (confirmar com o usuário).
 

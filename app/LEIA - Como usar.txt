@@ -27,6 +27,8 @@ TOCAR
 SE ALGO NÃO CARREGAR
 - O app tenta de novo uma vez e avisa se não der.
 - Se acontecer com vários vídeos: botão "Atualizar YouTube".
+  Ele baixa a versão nova do componente do YouTube (precisa de internet) e mostra a versão.
+  Faça isso de vez em quando, mesmo sem erro: o YouTube muda e versões antigas param de funcionar.
 
 Arquivos: C:\PalcoPlay   (precisa de mpv e yt-dlp, instalados pelo winget)
 

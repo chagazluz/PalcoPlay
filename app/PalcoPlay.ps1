@@ -843,9 +843,32 @@ $trkPos.Add_MouseUp({ $script:Dragging = $false; if ($script:Cur) { Invoke-Mpv $
 $btnAtualizar.Add_Click({
     $form.Cursor = 'WaitCursor'; $btnAtualizar.Enabled = $false; $btnAtualizar.Text = 'Atualizando...'
     try {
-        Invoke-Hidden 'winget' 'upgrade --id yt-dlp.yt-dlp -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity' 300 | Out-Null
-        $v = (Invoke-Hidden $YtDlp '--version' 20).Out.Trim()
-        [System.Windows.Forms.MessageBox]::Show("Componente do YouTube (yt-dlp) na versão $v.", $AppName) | Out-Null
+        $antes = (Invoke-Hidden $YtDlp '--version' 20).Out.Trim()
+        $r = $null
+        # yt-dlp da pasta bin (PCs instalados pelo instalador): ele mesmo baixa a versao nova do GitHub oficial.
+        # yt-dlp instalado pelo winget (PC onde o app foi criado): atualiza pelo winget; se falhar, tenta o -U.
+        $daPastaBin = $YtDlp.StartsWith((Join-Path $Base 'bin'), [StringComparison]::OrdinalIgnoreCase)
+        if (-not $daPastaBin -and (Get-Command winget -ErrorAction SilentlyContinue)) {
+            $r = Invoke-Hidden 'winget' 'upgrade --id yt-dlp.yt-dlp -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity' 300
+            Write-Log "ATUALIZAR: winget -> codigo $($r.Code)"
+        }
+        $depois = (Invoke-Hidden $YtDlp '--version' 20).Out.Trim()
+        if ($daPastaBin -or $depois -eq $antes) {
+            $r = Invoke-Hidden $YtDlp '-U --update-to stable --no-warnings' 300
+            Write-Log "ATUALIZAR: yt-dlp -U -> codigo $($r.Code) | $($r.Out.Trim()) | $($r.Err.Trim())"
+            $depois = (Invoke-Hidden $YtDlp '--version' 20).Out.Trim()
+        }
+        Write-Log "ATUALIZAR: yt-dlp $antes -> $depois ($YtDlp)"
+        if (-not $depois) {
+            Show-Aviso "A atualização falhou e o componente do YouTube (yt-dlp) não respondeu.`nReinstale o PalcoPlay pelo instalador.`n`nArquivo: $YtDlp"
+        } elseif ($depois -ne $antes) {
+            [System.Windows.Forms.MessageBox]::Show("Componente do YouTube (yt-dlp) atualizado:`n$antes  →  $depois", $AppName) | Out-Null
+        } elseif ($r -and $r.Code -ne 0) {
+            $msg = (($r.Err + "`n" + $r.Out).Trim() -split "`n" | Select-Object -Last 3) -join "`n"
+            Show-Aviso "Não foi possível atualizar o componente do YouTube (yt-dlp, versão $antes).`nVerifique a internet e tente de novo.`n`n$msg"
+        } else {
+            [System.Windows.Forms.MessageBox]::Show("O componente do YouTube (yt-dlp) já está na versão mais nova: $depois.", $AppName) | Out-Null
+        }
     } finally { $form.Cursor = 'Default'; $btnAtualizar.Enabled = $true; $btnAtualizar.Text = 'Atualizar YouTube' }
 })
 
