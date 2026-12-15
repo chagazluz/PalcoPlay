@@ -1,0 +1,23 @@
+PalcoPlay - programas de terceiros incluídos na pasta "bin"
+==========================================================
+
+O PalcoPlay usa estes programas livres, sem modificação:
+
+mpv (player de vídeo)  - versão 0.42.0
+  Licença: GNU GPL v2 ou posterior
+  Código-fonte: https://github.com/mpv-player/mpv
+  Build usado (Windows): https://github.com/mpv-player/mpv/releases
+
+yt-dlp (leitura dos vídeos do YouTube) - versão 2026.12.12
+  Licença: The Unlicense (domínio público)
+  Código-fonte: https://github.com/yt-dlp/yt-dlp
+
+Deno (motor JavaScript usado pelo yt-dlp) - versão 2.9.9
+  Licença: MIT
+  Código-fonte: https://github.com/denoland/deno
+
+Microsoft Visual C++ Runtime (msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll)
+  Arquivos redistribuíveis da Microsoft, necessários para o mpv rodar.
+
+O PalcoPlay não tem ligação com o YouTube nem com o Google.
+Use respeitando os Termos de Serviço do YouTube.

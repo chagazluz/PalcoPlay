@@ -1,0 +1,19 @@
+﻿PalcoPlay - instalador
+======================
+
+1. Copie o arquivo Instalar-PalcoPlay.exe para o outro computador (pen drive, rede etc.).
+2. Dê dois cliques nele.
+   Se aparecer "O Windows protegeu o computador", clique em "Mais informações" e depois em "Executar assim mesmo"
+   (isso aparece porque o instalador não tem assinatura digital paga; não é vírus).
+3. Clique em Instalar. Ele instala em C:\PalcoPlay, cria o atalho na Área de Trabalho e no Menu Iniciar.
+
+Não precisa de internet para instalar nem de senha de administrador.
+Já vem com tudo: mpv, yt-dlp e Deno.
+
+No primeiro uso o YouTube pode pedir "confirme que não é um robô": é só seguir o aviso do próprio PalcoPlay
+e entrar com uma conta Google (de preferência a da igreja/mídia).
+
+Para atualizar: rode o instalador de novo por cima. Histórico, configurações e login são mantidos.
+Para desinstalar: Configurações > Aplicativos > PalcoPlay > Desinstalar.
+
+Requisitos: Windows 10 ou 11, 64 bits.

@@ -1,0 +1,48 @@
+﻿PalcoPlay - COMO USAR
+=====================
+YouTube no som e no telão, sem propaganda e sem depender da internet.
+Abrir: atalho "PalcoPlay" na Área de Trabalho.
+
+PESQUISAR
+- Digite o nome da música e aperte Enter, ou cole um link de vídeo ou de PLAYLIST.
+- Clique num resultado para ver a imagem e o título.
+- "Prévia no YouTube" abre no site oficial (conta a visualização para o canal).
+
+FILA
+- "+ Adicionar à fila" (ou duplo clique no resultado) coloca a música na fila.
+- Playlist: "Adicionar todos os resultados à fila".
+- A 1ª da fila é a ATUAL e a 2ª é a PRÓXIMA: as duas ficam carregadas ao mesmo tempo.
+  Quando chega em 100%, tocam até o fim mesmo se a internet cair.
+- Subir, Descer, Remover e Limpar fila organizam a ordem.
+- Duplo clique numa música da fila: toca ela agora.
+- "Ao terminar, tocar a próxima automaticamente": liga ou desliga a sequência.
+
+TOCAR
+- "Tocar só o áudio": toca na hora (carrega o resto enquanto toca), sem mostrar no telão.
+- "Projetar no telão": toca na hora, em tela cheia no telão.
+  Aperte de novo ("Tirar do telão") para esconder; o som continua.
+- "Tocar agora" (na prévia): toca a música escolhida imediatamente.
+- Pausar, Próxima, Parar (volta ao início), Encerrar suave (abaixa o volume aos poucos).
+
+SE ALGO NÃO CARREGAR
+- O app tenta de novo uma vez e avisa se não der.
+- Se acontecer com vários vídeos: botão "Atualizar YouTube".
+
+Arquivos: C:\PalcoPlay   (precisa de mpv e yt-dlp, instalados pelo winget)
+
+NOVIDADES
+- Qualidade: escolha 1080p, 720p ou 480p no topo (vale para os próximos vídeos carregados).
+- Histórico de hoje: botão ao lado de Pesquisar. Mostra o que tocou no dia; duplo clique põe na fila de novo.
+- Ao clicar num resultado, ele já começa a carregar escondido. Assim, Tocar ou Projetar sai quase na hora.
+- As janelas de vídeo ficam escondidas, sem botão na barra de tarefas, e não fecham por engano.
+
+SE O YOUTUBE PEDIR "CONFIRME QUE NÃO É UM ROBÔ"
+- O PalcoPlay avisa na hora e oferece "Confirmar agora". A música continua na fila.
+- Clique em "Abrir o YouTube", entre numa conta Google (de preferência uma só da igreja/mídia),
+  dê play em um vídeo por alguns segundos, volte e clique em "Pronto, já confirmei".
+- O login fica guardado na pasta C:\PalcoPlay\perfil-youtube (não compartilhe essa pasta).
+
+LOG (para achar problemas)
+- C:\PalcoPlay\logs\AAAA-MM-DD.log : tudo o que aconteceu no dia (buscas, carregamentos, erros, modos).
+- C:\PalcoPlay\logs\falha-*.log    : registro completo do player de cada vídeo que falhou.
+- Os logs são apagados sozinhos depois de 15 dias.
