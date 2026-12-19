@@ -73,7 +73,15 @@ Teste sem mexer no PC: `Instalar-PalcoPlay.exe /S /D=C:\Teste\PalcoPlay /SOMENTE
 - **Histórico**: `historico\AAAA-MM-DD.txt`, uma linha por música, só *append*
   (`HH:mm | duração | título | url`; o título pode conter `|`, a URL é o último campo). Apaga > 30 dias.
   Não usar ConvertTo-Json para listas (bug do PS 5 que aninhava a lista e perdia itens).
-- **Logs**: `logs\AAAA-MM-DD.log` (tudo do dia) e `logs\falha-*.log` (log do mpv de cada vídeo que falhou). Apaga > 15 dias.
+- **Logs**: `logs\AAAA-MM-DD.log` (tudo do dia), `logs\falha-*.log` (log do mpv de cada vídeo que falhou) e
+  `logs\travou-*.log` (log do mpv de música que engasgou). Apaga > 15 dias. `Test-Travadas` roda ao parar cada player
+  que tocou e grava `TRAVOU #n: ... engasgos do audio (PC ocupado) ... pausas esperando a internet ...` com os horários
+  (linhas `underrun` e `Enter buffering` do log do mpv depois de `TPlay`).
+- **Prioridade/engasgos** (19/12, rádio, PC fraco 1152x720): o áudio engasgou 2 vezes no horário em que a próxima
+  música carregava (yt-dlp + Deno levam ~13 s de CPU por vídeo). Agora: todo mpv nasce `BelowNormal` (yt-dlp/Deno filhos
+  herdam), a música tocando sobe para `AboveNormal` em `Set-Mode`, buscas (`Invoke-Hidden`) rodam `BelowNormal`, e
+  `--audio-buffer=1` (folga de 1 s; volume/fade respondem até ~1 s depois). Se ainda travar, próximo passo: desligar a
+  decodificação de vídeo no modo áudio (`vid=no`, religar ao projetar — testar se dá engasgo na troca).
 - **Janela**: tamanho fixo; ao abrir mede a área útil do monitor do mouse e encolhe tudo proporcionalmente
   (`Set-FonteEscala`) se não couber; testado em 1024x560 e 800x450. Tema escuro. AppUserModelID `PalcoPlay.App`
   para o ícone certo na barra de tarefas. Mutex impede abrir duas vezes; ao abrir mata mpv órfãos.

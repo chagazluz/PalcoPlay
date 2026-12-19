@@ -170,6 +170,7 @@ function Invoke-Hidden($exe, $argLine, $timeoutSec) {
     $psi.StandardOutputEncoding = [Text.Encoding]::UTF8; $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
     $psi.EnvironmentVariables['PYTHONUTF8'] = '1'
     $p = [System.Diagnostics.Process]::Start($psi)
+    try { $p.PriorityClass = 'BelowNormal' } catch {}
     $o = $p.StandardOutput.ReadToEndAsync(); $e = $p.StandardError.ReadToEndAsync()
     $sw = [Diagnostics.Stopwatch]::StartNew()
     while (-not $p.HasExited) {
@@ -276,7 +277,7 @@ function Start-PlayerObj($item) {
         '--no-config', '--idle=no', '--pause', '--keep-open=yes', '--keep-open-pause=yes',
         '--geometry=320x180+-4000+-4000', '--force-window=immediate', '--no-input-default-bindings', '--input-vo-keyboard=no', '--no-fs', "--fs-screen=$(Get-TelaoIndex)", "--screen=$(Get-TelaoIndex)", '--no-border', '--ontop',
         '--no-osc', '--osd-level=0', '--cursor-autohide=always', "--title=PalcoPlay - telão",
-        '--hwdec=auto-safe', "--volume=$([int]$trkVol.Value)", '--volume-max=100',
+        '--hwdec=auto-safe', '--audio-buffer=1', "--volume=$([int]$trkVol.Value)", '--volume-max=100',
         '--cache=yes', '--cache-on-disk=yes', "--demuxer-cache-dir=$cache",
         '--demuxer-max-bytes=1500MiB', '--demuxer-readahead-secs=36000', '--cache-secs=36000',
         "--input-ipc-server=\\.\pipe\$pipe", "--script-opts=ytdl_hook-ytdl_path=$YtDlp,ytdl_hook-all_formats=no",
@@ -291,10 +292,33 @@ function Start-PlayerObj($item) {
     $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
     $pl = [pscustomobject]@{ Proc = [System.Diagnostics.Process]::Start($psi); PipeName = $pipe; Pipe = $null; Reader = $null; Writer = $null
                              Pending = $null; Req = 0; Item = $item; Cache = $cache; Loaded = $false; Pct = 0; Ended = $false; MaxPos = 0; Hwnd = [IntPtr]::Zero
-                             N = $script:Seq; T0 = (Get-Date); LogFile = (Join-Path $CacheRoot "mpv-$($script:Seq).log") }
+                             N = $script:Seq; T0 = (Get-Date); LogFile = (Join-Path $CacheRoot "mpv-$($script:Seq).log"); TPlay = $null }
+    Set-Prioridade $pl.Proc 'BelowNormal'
     if (-not (Open-Pipe $pl)) { Write-Log "ERRO #$($pl.N): o player nao abriu"; Stop-PlayerObj $pl; return $null }
     Hide-Win $pl
     return $pl
+}
+# Prioridade no processador: quem carrega (mpv + yt-dlp + Deno) fica abaixo; a musica tocando fica acima,
+# para o carregamento da proxima nao engasgar o audio em PC mais fraco
+function Set-Prioridade($proc, $classe) { try { if ($proc -and -not $proc.HasExited) { $proc.PriorityClass = $classe } } catch {} }
+# Registra no log os engasgos de uma musica que tocou (lidos do log do mpv)
+function Test-Travadas($pl) {
+    if (-not $pl.TPlay) { return }
+    try { $linhas = [IO.File]::ReadAllLines($pl.LogFile) } catch { return }
+    $pc = @(); $net = @()
+    foreach ($l in $linhas) {
+        if ($l -notmatch '^\[\s*([\d.]+)\]') { continue }
+        $t = $pl.T0.AddSeconds([double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture))
+        if ($t -lt $pl.TPlay) { continue }
+        if ($l -match '(?i)underrun') { $pc += $t.ToString('HH:mm:ss') }
+        elseif ($l -match 'Enter buffering') { $net += $t.ToString('HH:mm:ss') }
+    }
+    if ($pc.Count -eq 0 -and $net.Count -eq 0) { return }
+    Write-Log "TRAVOU #$($pl.N): $($pl.Item.Title) | engasgos do audio (PC ocupado): $($pc.Count) $($pc -join ' ') | pausas esperando a internet: $($net.Count) $($net -join ' ')"
+    try {
+        New-Item -ItemType Directory -Force $LogDir | Out-Null
+        Copy-Item $pl.LogFile (Join-Path $LogDir ('travou-{0}-video{1}.log' -f (Get-Date).ToString('yyyy-MM-dd_HHmmss'), $pl.N)) -ErrorAction Stop
+    } catch {}
 }
 # Resolucao maxima escolhida (sempre H.264, que a placa de video decodifica sem esforco)
 function Get-Formato {
@@ -339,6 +363,7 @@ function Stop-PlayerObj($pl) {
         Invoke-Mpv $pl @('quit') | Out-Null
         if (-not $pl.Proc.WaitForExit(2000)) { try { $pl.Proc.Kill() } catch {} }
     }
+    Test-Travadas $pl; $pl.TPlay = $null
     if ($pl.Pipe) { try { $pl.Pipe.Dispose() } catch {} }
     $pl.Pipe = $null
     Remove-Pasta $pl.Cache
@@ -386,7 +411,7 @@ function Set-Mode($m) {
         'none'  { Set-Prop $c 'pause' $true; Hide-Win $c }
     }
     $c.Ended = $false
-    if ($m -ne 'none') { Add-Historico $c.Item }
+    if ($m -ne 'none') { Add-Historico $c.Item; Set-Prioridade $c.Proc 'AboveNormal'; if (-not $c.TPlay) { $c.TPlay = Get-Date } }
     $script:Mode = $m; Update-Botoes; Update-Fila
     Write-Log "MODO: $m ($($c.Item.Title))"
 }

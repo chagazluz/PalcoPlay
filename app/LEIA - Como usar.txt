@@ -47,4 +47,5 @@ SE O YOUTUBE PEDIR "CONFIRME QUE NÃO É UM ROBÔ"
 LOG (para achar problemas)
 - C:\PalcoPlay\logs\AAAA-MM-DD.log : tudo o que aconteceu no dia (buscas, carregamentos, erros, modos).
 - C:\PalcoPlay\logs\falha-*.log    : registro completo do player de cada vídeo que falhou.
+- C:\PalcoPlay\logs\travou-*.log   : registro completo de cada música que engasgou ao tocar.
 - Os logs são apagados sozinhos depois de 15 dias.
