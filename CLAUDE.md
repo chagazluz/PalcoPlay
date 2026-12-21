@@ -62,6 +62,12 @@ Teste sem mexer no PC: `Instalar-PalcoPlay.exe /S /D=C:\Teste\PalcoPlay /SOMENTE
   sem botão na barra e ignorando Alt+F4. `Guard-Janelas` re-esconde se o mpv reaparecer.
   Ao projetar: tela cheia por **número** da tela (`--fs-screen`/`--screen` via `Get-TelaoIndex`; por nome não funciona),
   protegida do Aero Peek (DWM) e volta sozinha após Win+D.
+- **Dois telões** (pedido de 20/12, PC com 3 monitores): a lista "Telão" ganha opções "Telas X e Y (as duas juntas)"
+  para cada par de telas não principais (`Cfg.Telao` + `Cfg.Espelho`). O vídeo continua num mpv só, na tela `Telao`; a
+  classe C# `Espelho` (Form preto, sem barra, topmost, não ativa, criado em contexto DPI PerMonitorV2 para usar pixels
+  reais) mostra uma miniatura DWM ao vivo da janela do mpv (`DwmRegisterThumbnail`) em tela cheia na tela `Espelho`,
+  mantendo a proporção. `Update-Espelho` roda no relógio (500 ms) e em `Set-Mode`; registra `ESPELHO`/`ESPELHO ERRO` no log.
+  Não testado em Windows real. Alternativa sem código: Configurações > Tela > "Duplicar estas telas" para 2 e 3.
 - **Qualidade**: `Get-Formato` = H.264 (avc1) até 1080/720/480p (escolha no topo, salva em config).
 - **Busca**: yt-dlp `ytsearch15` ou link de vídeo/playlist. `Get-VideoId` só trata como vídeo direto se for
   link (bug antigo: "fernandinho" tem 11 letras e virava ID).

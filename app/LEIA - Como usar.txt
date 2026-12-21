@@ -33,6 +33,7 @@ SE ALGO NÃO CARREGAR
 Arquivos: C:\PalcoPlay   (precisa de mpv e yt-dlp, instalados pelo winget)
 
 NOVIDADES
+- Dois telões: em "Telão", escolha "Telas 2 e 3 (as duas juntas)". O vídeo aparece igual e ao mesmo tempo nas duas.
 - Qualidade: escolha 1080p, 720p ou 480p no topo (vale para os próximos vídeos carregados).
 - Histórico de hoje: botão ao lado de Pesquisar. Mostra o que tocou no dia; duplo clique põe na fila de novo.
 - Ao clicar num resultado, ele já começa a carregar escondido. Assim, Tocar ou Projetar sai quase na hora.

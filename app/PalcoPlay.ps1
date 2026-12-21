@@ -81,7 +81,7 @@ Remove-Pasta $CacheRoot
 New-Item -ItemType Directory -Force $CacheRoot | Out-Null
 
 # ---------- Configuracao ----------
-$script:Cfg = [pscustomobject]@{ Telao = ''; Volume = 80; Auto = $true; Qualidade = 1080 }
+$script:Cfg = [pscustomobject]@{ Telao = ''; Espelho = ''; Volume = 80; Auto = $true; Qualidade = 1080 }
 if (Test-Path $CfgFile) {
     try { $c = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($p in $c.PSObject.Properties) { $script:Cfg | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value -Force } } catch {}
 }
@@ -153,7 +153,7 @@ $script:Cur = $null; $script:Nxt = $null; $script:Pre = $null; $script:Seq = 0; 
 $script:Mode = 'none'; $script:Busy = $false; $script:Dragging = $false; $script:TickN = 0
 $script:Thumbs = @{}; $script:Bloqueado = $false; $script:AvisandoRobo = $false
 $telasLog = ([System.Windows.Forms.Screen]::AllScreens | ForEach-Object { "$($_.DeviceName) $($_.Bounds.Width)x$($_.Bounds.Height)" }) -join ', '
-Write-Log "===== PalcoPlay aberto | yt-dlp: $YtDlp | deno: $Deno | login YouTube: $(Test-Path $CookieFile) | telas: $telasLog"
+Write-Log "===== PalcoPlay aberto | yt-dlp: $YtDlp | deno: $Deno | login YouTube: $(Test-Path $CookieFile) | telas: $telasLog | telao: $($script:Cfg.Telao) | copia: $($script:Cfg.Espelho)"
 
 function Format-Tempo($s) {
     if ($null -eq $s -or $s -lt 0) { return '--:--' }
@@ -203,6 +203,95 @@ public class TelaReal {
   }
 }
 '@
+# Segundo telao: janela preta em tela cheia que mostra uma copia ao vivo (miniatura do DWM) da janela do video.
+# Nao decodifica o video de novo: a placa de video so copia a imagem, sempre sincronizada com o telao principal.
+Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing @'
+using System; using System.Drawing; using System.Windows.Forms; using System.Runtime.InteropServices;
+public class Espelho : Form {
+  [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+  [StructLayout(LayoutKind.Sequential)] struct PSIZE { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] struct PROPS { public int Flags; public RECT Dest; public RECT Src; public byte Opacity; public int Visible; public int SoCliente; }
+  [DllImport("dwmapi.dll")] static extern int DwmRegisterThumbnail(IntPtr dest, IntPtr src, out IntPtr thumb);
+  [DllImport("dwmapi.dll")] static extern int DwmUnregisterThumbnail(IntPtr thumb);
+  [DllImport("dwmapi.dll")] static extern int DwmUpdateThumbnailProperties(IntPtr thumb, ref PROPS p);
+  [DllImport("dwmapi.dll")] static extern int DwmQueryThumbnailSourceSize(IntPtr thumb, out PSIZE s);
+  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr depois, int x, int y, int w, int h2, uint f);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  IntPtr thumb = IntPtr.Zero, fonte = IntPtr.Zero;
+  int px, py, pw, ph, sw, sh;
+  bool fechar = false;
+  public string Erro = null;
+  public Espelho() {
+    FormBorderStyle = FormBorderStyle.None; BackColor = Color.Black; ShowInTaskbar = false;
+    StartPosition = FormStartPosition.Manual; Text = "PalcoPlay - telão 2"; Location = new Point(-4000, -4000); Size = new Size(64, 64);
+    // Janela em pixels reais (mesmo com o zoom de 125%/150% do Windows), para a copia ficar nitida
+    IntPtr antes = IntPtr.Zero;
+    try { antes = SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
+    try { CreateHandle(); } finally { if (antes != IntPtr.Zero) { try { SetThreadDpiAwarenessContext(antes); } catch { } } }
+    int v = 1; DwmSetWindowAttribute(Handle, 12, ref v, 4); DwmSetWindowAttribute(Handle, 11, ref v, 4); // nao some no "Espiar"
+  }
+  protected override bool ShowWithoutActivation { get { return true; } }
+  protected override CreateParams CreateParams { get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x80 | 0x8 | 0x08000000; return cp; } }
+  protected override void OnFormClosing(FormClosingEventArgs e) { if (!fechar) e.Cancel = true; base.OnFormClosing(e); }
+  public void Fechar() { Soltar(); fechar = true; Close(); }
+  void Soltar() { if (thumb != IntPtr.Zero) { DwmUnregisterThumbnail(thumb); thumb = IntPtr.Zero; } fonte = IntPtr.Zero; sw = 0; sh = 0; }
+  public void Esconder() { Soltar(); if (IsWindowVisible(Handle)) ShowWindow(Handle, 0); }
+  public bool Mostrar(int x, int y, int w, int h, IntPtr src) {
+    if (!IsWindowVisible(Handle) || IsIconic(Handle)) { ShowWindow(Handle, 4); px = int.MinValue; }
+    if (x != px || y != py || w != pw || h != ph) {
+      SetWindowPos(Handle, new IntPtr(-1), x, y, w, h, 0x10 | 0x40); px = x; py = y; pw = w; ph = h; sw = 0;
+    }
+    if (src != fonte) {
+      Soltar();
+      int r = DwmRegisterThumbnail(Handle, src, out thumb);
+      if (r != 0) { thumb = IntPtr.Zero; Erro = "DwmRegisterThumbnail 0x" + r.ToString("X"); return false; }
+      fonte = src;
+    }
+    PSIZE s; DwmQueryThumbnailSourceSize(thumb, out s);
+    if (s.X == sw && s.Y == sh) return true;   // nada mudou
+    sw = s.X; sh = s.Y;
+    // Mantem a proporcao do telao principal (faixas pretas se as telas forem diferentes)
+    int dw = w, dh = h;
+    if (s.X > 0 && s.Y > 0) { if ((long)w * s.Y > (long)h * s.X) dw = (int)((long)h * s.X / s.Y); else dh = (int)((long)w * s.Y / s.X); }
+    PROPS p = new PROPS();
+    p.Flags = 0x1 | 0x4 | 0x8 | 0x10;
+    p.Dest.L = (w - dw) / 2; p.Dest.T = (h - dh) / 2; p.Dest.R = p.Dest.L + dw; p.Dest.B = p.Dest.T + dh;
+    p.Opacity = 255; p.Visible = 1; p.SoCliente = 1;
+    int u = DwmUpdateThumbnailProperties(thumb, ref p);
+    if (u != 0) { Erro = "DwmUpdateThumbnailProperties 0x" + u.ToString("X"); return false; }
+    return true;
+  }
+}
+'@
+$script:Espelho = $null
+# Tela que recebe a copia do telao ($null = so um telao)
+function Get-EspelhoScreen {
+    if (-not $script:Cfg.Espelho) { return $null }
+    $principal = (Get-TelaoScreen).DeviceName
+    return [System.Windows.Forms.Screen]::AllScreens | Where-Object { $_.DeviceName -eq $script:Cfg.Espelho -and $_.DeviceName -ne $principal } | Select-Object -First 1
+}
+# Mostra/esconde a copia conforme o telao principal (chamado pelo relogio e ao trocar de modo)
+function Update-Espelho {
+    $s = Get-EspelhoScreen; $c = $script:Cur
+    if ($s -and $c -and $script:Mode -eq 'video' -and $c.Proc -and -not $c.Proc.HasExited) {
+        $h = Get-Hwnd $c
+        if ($h -ne [IntPtr]::Zero) {
+            try {
+                if (-not $script:Espelho) { $script:Espelho = New-Object Espelho; Write-Log "ESPELHO: criado para $($s.DeviceName)" }
+                $r = [TelaReal]::Get($s.DeviceName); if (-not $r) { $b = $s.Bounds; $r = @($b.X, $b.Y, $b.Width, $b.Height) }
+                if (-not $script:Espelho.Mostrar($r[0], $r[1], $r[2], $r[3], $h) -and $script:Espelho.Erro -ne $script:EspelhoErro) {
+                    $script:EspelhoErro = $script:Espelho.Erro; Write-Log "ESPELHO ERRO: $($script:Espelho.Erro)"
+                }
+            } catch { if ("$_" -ne $script:EspelhoErro) { $script:EspelhoErro = "$_"; Write-Log "ESPELHO ERRO: $_" } }
+            return
+        }
+    }
+    if ($script:Espelho) { $script:Espelho.Esconder() }
+}
 function Get-TelaoScreen {
     $all = [System.Windows.Forms.Screen]::AllScreens
     $s = $all | Where-Object { $_.DeviceName -eq $script:Cfg.Telao } | Select-Object -First 1
@@ -352,6 +441,7 @@ function Guard-Janelas {
         # Se minimizaram tudo (Win+D, "Mostrar area de trabalho"), o telao volta sozinho
         if ($deve -and (-not [PPWin]::IsWindowVisible($h) -or [PPWin]::IsIconic($h))) { [PPWin]::SemEspiar($h); [PPWin]::ShowWindow($h, 4) | Out-Null; Set-Prop $p 'fs' $true }
     }
+    Update-Espelho
 }
 function Show-Win($pl) {
     if (-not $pl) { return }; $h = Get-Hwnd $pl
@@ -412,7 +502,7 @@ function Set-Mode($m) {
     }
     $c.Ended = $false
     if ($m -ne 'none') { Add-Historico $c.Item; Set-Prioridade $c.Proc 'AboveNormal'; if (-not $c.TPlay) { $c.TPlay = Get-Date } }
-    $script:Mode = $m; Update-Botoes; Update-Fila
+    $script:Mode = $m; Update-Botoes; Update-Fila; Update-Espelho
     Write-Log "MODO: $m ($($c.Item.Title))"
 }
 
@@ -581,20 +671,34 @@ $trkVol.Value = [math]::Max(0, [math]::Min(100, [int]$script:Cfg.Volume))
 $lblVol.Text = "Volume: $($trkVol.Value)%"
 
 # ---------- Telas ----------
+# Cada opcao da lista: telao principal + (opcional) segunda tela que recebe a copia
 $script:Telas = @()
 function Fill-Telas {
-    $cmbTela.Items.Clear(); $script:Telas = @(); $i = 1
+    $cmbTela.Items.Clear(); $script:Telas = @(); $i = 1; $extras = @()
     foreach ($s in [System.Windows.Forms.Screen]::AllScreens) {
         $rr = [TelaReal]::Get($s.DeviceName); if (-not $rr) { $rr = @(0, 0, $s.Bounds.Width, $s.Bounds.Height) }
         [void]$cmbTela.Items.Add("Tela $i - $($rr[2])x$($rr[3])" + $(if ($s.Primary) { ' (principal)' } else { '' }))
-        $script:Telas += $s.DeviceName; $i++
+        $script:Telas += [pscustomobject]@{ Telao = $s.DeviceName; Espelho = '' }
+        if (-not $s.Primary) { $extras += [pscustomobject]@{ N = $i; Dev = $s.DeviceName } }
+        $i++
     }
-    $idx = [array]::IndexOf($script:Telas, (Get-TelaoScreen).DeviceName); if ($idx -lt 0) { $idx = 0 }
+    # Com 2 ou mais telas alem da principal: opcao de projetar em duas ao mesmo tempo
+    for ($a = 0; $a -lt $extras.Count; $a++) {
+        for ($b = $a + 1; $b -lt $extras.Count; $b++) {
+            [void]$cmbTela.Items.Add("Telas $($extras[$a].N) e $($extras[$b].N) (as duas juntas)")
+            $script:Telas += [pscustomobject]@{ Telao = $extras[$a].Dev; Espelho = $extras[$b].Dev }
+        }
+    }
+    $atual = (Get-TelaoScreen).DeviceName; $esp = $(if (Get-EspelhoScreen) { $script:Cfg.Espelho } else { '' })
+    $idx = 0
+    for ($k = 0; $k -lt $script:Telas.Count; $k++) { if ($script:Telas[$k].Telao -eq $atual -and $script:Telas[$k].Espelho -eq $esp) { $idx = $k } }
     $cmbTela.SelectedIndex = $idx
 }
 Fill-Telas
 $cmbTela.Add_SelectedIndexChanged({
-    $script:Cfg.Telao = $script:Telas[$cmbTela.SelectedIndex]; Save-Cfg
+    $op = $script:Telas[$cmbTela.SelectedIndex]
+    $script:Cfg.Telao = $op.Telao; $script:Cfg.Espelho = $op.Espelho; Save-Cfg
+    Write-Log "TELAS: telao $($op.Telao)$(if ($op.Espelho) { " + copia em $($op.Espelho)" })"
     foreach ($p in $script:Cur, $script:Nxt, $script:Pre) { if ($p) { Set-Prop $p 'fs-screen' (Get-TelaoIndex); Set-Prop $p 'screen' (Get-TelaoIndex) } }; if ($script:Mode -eq 'video') { Set-Mode 'video' }
 })
 
@@ -841,7 +945,7 @@ $chkAuto.Add_CheckedChanged({ $script:Cfg.Auto = $chkAuto.Checked; Save-Cfg })
 # ---------- Controles ----------
 $btnAudio.Add_Click({ if (Ensure-Current) { Set-Mode 'audio' } })
 $btnTelao.Add_Click({
-    if ($script:Mode -eq 'video') { Hide-Win $script:Cur; $script:Mode = 'audio'; Update-Botoes; Update-Fila; return }
+    if ($script:Mode -eq 'video') { Hide-Win $script:Cur; $script:Mode = 'audio'; Update-Espelho; Update-Botoes; Update-Fila; return }
     if (Ensure-Current) { Set-Mode 'video' }
 })
 $btnPausa.Add_Click({ Invoke-Mpv $script:Cur @('cycle', 'pause') | Out-Null })
@@ -1023,6 +1127,7 @@ $form.Add_FormClosing({
     Write-Log 'PalcoPlay fechado'
     $timer.Stop(); Save-Cfg
     $preTimer.Stop(); Stop-PlayerObj $script:Cur; Stop-PlayerObj $script:Nxt; Stop-PlayerObj $script:Pre
+    if ($script:Espelho) { try { $script:Espelho.Fechar() } catch {} }
     Remove-Pasta $CacheRoot
 })
 $form.Add_Shown({ Update-Botoes; Update-Fila; $txtBusca.Focus() })
