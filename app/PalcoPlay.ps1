@@ -81,7 +81,7 @@ Remove-Pasta $CacheRoot
 New-Item -ItemType Directory -Force $CacheRoot | Out-Null
 
 # ---------- Configuracao ----------
-$script:Cfg = [pscustomobject]@{ Telao = ''; Espelho = ''; Volume = 80; Auto = $true; Qualidade = 1080 }
+$script:Cfg = [pscustomobject]@{ Telao = ''; Espelho = ''; YtDlpChecado = ''; YtDlpTentado = ''; Volume = 80; Auto = $true; Qualidade = 1080 }
 if (Test-Path $CfgFile) {
     try { $c = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($p in $c.PSObject.Properties) { $script:Cfg | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value -Force } } catch {}
 }
@@ -972,6 +972,10 @@ $trkPos.Add_MouseUp({ $script:Dragging = $false; if ($script:Cur) { Invoke-Mpv $
 $btnAtualizar.Add_Click({
     $form.Cursor = 'WaitCursor'; $btnAtualizar.Enabled = $false; $btnAtualizar.Text = 'Atualizando...'
     try {
+        # Se a atualizacao automatica estiver rodando, espera ela terminar (no maximo 1 minuto)
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        while ($script:AutoUpd -and -not $script:AutoUpd.P.HasExited -and $sw.Elapsed.TotalSeconds -lt 60) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
+        Test-AutoAtualizar
         $antes = (Invoke-Hidden $YtDlp '--version' 20).Out.Trim()
         $r = $null
         # yt-dlp da pasta bin (PCs instalados pelo instalador): ele mesmo baixa a versao nova do GitHub oficial.
@@ -988,6 +992,7 @@ $btnAtualizar.Add_Click({
             $depois = (Invoke-Hidden $YtDlp '--version' 20).Out.Trim()
         }
         Write-Log "ATUALIZAR: yt-dlp $antes -> $depois ($YtDlp)"
+        if ($depois -and -not ($r -and $r.Code -ne 0)) { $script:Cfg.YtDlpChecado = (Get-Date).ToString('yyyy-MM-dd HH:mm'); Save-Cfg }
         if (-not $depois) {
             Show-Aviso "A atualização falhou e o componente do YouTube (yt-dlp) não respondeu.`nReinstale o PalcoPlay pelo instalador.`n`nArquivo: $YtDlp"
         } elseif ($depois -ne $antes) {
@@ -1000,6 +1005,41 @@ $btnAtualizar.Add_Click({
         }
     } finally { $form.Cursor = 'Default'; $btnAtualizar.Enabled = $true; $btnAtualizar.Text = 'Atualizar YouTube' }
 })
+
+# ---------- Atualizacao automatica do yt-dlp (a cada 3 dias, em segundo plano) ----------
+# So o yt-dlp da pasta bin (PCs instalados pelo instalador). Sem internet: tenta de novo no dia seguinte.
+$script:AutoUpd = $null
+function Get-DataCfg($t) { try { return [datetime]::ParseExact([string]$t, 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) } catch { return [datetime]::MinValue } }
+function Start-AutoAtualizar {
+    if ($script:AutoUpd -or -not $YtDlp.StartsWith((Join-Path $Base 'bin'), [StringComparison]::OrdinalIgnoreCase)) { return }
+    $agora = Get-Date
+    if (($agora - (Get-DataCfg $script:Cfg.YtDlpChecado)).TotalDays -lt 3) { return }
+    if (($agora - (Get-DataCfg $script:Cfg.YtDlpTentado)).TotalHours -lt 20) { return }
+    $script:Cfg.YtDlpTentado = $agora.ToString('yyyy-MM-dd HH:mm'); Save-Cfg
+    try {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo $YtDlp
+        $psi.Arguments = '-U --update-to stable --no-warnings'; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+        $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = [Text.Encoding]::UTF8; $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+        $psi.EnvironmentVariables['PYTHONUTF8'] = '1'
+        $p = [System.Diagnostics.Process]::Start($psi)
+        try { $p.PriorityClass = 'BelowNormal' } catch {}
+        $script:AutoUpd = [pscustomobject]@{ P = $p; O = $p.StandardOutput.ReadToEndAsync(); E = $p.StandardError.ReadToEndAsync(); T0 = $agora }
+        Write-Log 'AUTO-ATUALIZAR: verificando versao nova do yt-dlp'
+    } catch { Write-Log "AUTO-ATUALIZAR ERRO: $_" }
+}
+# Chamado pelo relogio: quando o yt-dlp -U termina, registra o resultado
+function Test-AutoAtualizar {
+    $u = $script:AutoUpd; if (-not $u) { return }
+    if (-not $u.P.HasExited) {
+        if (((Get-Date) - $u.T0).TotalMinutes -gt 5) { try { $u.P.Kill() } catch {}; Write-Log 'AUTO-ATUALIZAR: demorou demais, cancelado'; $script:AutoUpd = $null }
+        return
+    }
+    $txt = (($u.O.Result + "`n" + $u.E.Result) -split "`r?`n" | Where-Object { $_.Trim() }) -join ' | '
+    Write-Log "AUTO-ATUALIZAR: codigo $($u.P.ExitCode) | $txt"
+    if ($u.P.ExitCode -eq 0) { $script:Cfg.YtDlpChecado = (Get-Date).ToString('yyyy-MM-dd HH:mm'); Save-Cfg }
+    $script:AutoUpd = $null
+}
 
 # ---------- Atualizacao periodica ----------
 function Get-Pct($pl, $dur) {
@@ -1083,6 +1123,7 @@ $timer.Add_Tick({
     try {
         $script:TickN++
         Guard-Janelas
+        Test-AutoAtualizar
         $c = $script:Cur
         if ($c) {
             if ($c.Proc.HasExited) { Handle-Exited $c; return }
@@ -1131,6 +1172,10 @@ $form.Add_FormClosing({
     Remove-Pasta $CacheRoot
 })
 $form.Add_Shown({ Update-Botoes; Update-Fila; $txtBusca.Focus() })
+$autoTimer = New-Object System.Windows.Forms.Timer
+$autoTimer.Interval = 20000
+$autoTimer.Add_Tick({ $autoTimer.Stop(); Start-AutoAtualizar })
+$autoTimer.Start()
 
 # ---------- Cabe em qualquer monitor ----------
 # Se a area livre da tela (sem a barra de tarefas) for menor que a janela, encolhe tudo

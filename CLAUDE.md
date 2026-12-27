@@ -91,15 +91,16 @@ Teste sem mexer no PC: `Instalar-PalcoPlay.exe /S /D=C:\Teste\PalcoPlay /SOMENTE
 - **Janela**: tamanho fixo; ao abrir mede a área útil do monitor do mouse e encolhe tudo proporcionalmente
   (`Set-FonteEscala`) se não couber; testado em 1024x560 e 800x450. Tema escuro. AppUserModelID `PalcoPlay.App`
   para o ícone certo na barra de tarefas. Mutex impede abrir duas vezes; ao abrir mata mpv órfãos.
+- **Atualização do yt-dlp**: automática 20 s depois de abrir (`$autoTimer` → `Start-AutoAtualizar`), em segundo plano
+  e prioridade baixa, só para `bin\yt-dlp.exe`: roda `-U --update-to stable` se a última verificação bem-sucedida
+  (`Cfg.YtDlpChecado`) tiver mais de 3 dias e a última tentativa (`Cfg.YtDlpTentado`) mais de 20 h (sem internet tenta
+  no dia seguinte). `Test-AutoAtualizar` (relógio) registra `AUTO-ATUALIZAR:` no log; mata após 5 min. O botão
+  "Atualizar YouTube" faz o mesmo na hora (espera a automática terminar, se estiver rodando) e conta como verificação.
 - **Config**: `config.json` (Telao, Volume, Auto, Qualidade).
 
 ## Pendências / problemas conhecidos
-1. **Atualização automática do yt-dlp**: o botão "Atualizar YouTube" já atualiza o `bin\yt-dlp.exe`
-   (`yt-dlp -U --update-to stable`; no PC original, com yt-dlp do winget, tenta winget e depois `-U`) e registra
-   no log (`ATUALIZAR:`). Ainda falta atualizar sozinho (ex.: a cada ~3 dias ao abrir). Sem clicar no botão,
-   o YouTube para de funcionar com o tempo.
-2. Instalador e desinstalador ainda não testados em outro computador real.
-3. Aero Peek no telão não pôde ser testado por comando (confirmar com o usuário).
+1. Instalador e desinstalador ainda não testados num computador novo (só por cima de instalação existente).
+2. Aero Peek no telão não pôde ser testado por comando (confirmar com o usuário).
 
 ## Fora de escopo (decidido com o usuário)
 - Não forjar visualizações. O botão "Prévia no YouTube" abre o vídeo no site oficial para contar a view de verdade.
